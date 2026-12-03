@@ -28,6 +28,20 @@ inputs:
     required: false
     default: ""
 
+  security_txt_required:
+    description: Require a security contact even if all security.txt inputs are empty
+    required: false
+    default: "false"
+  security_txt_path:
+    description: Project-relative output path for security.txt
+    required: false
+  security_txt_email:
+    description: Email address for security reports
+    required: false
+  security_txt_phone:
+    description: Phone number for security reports
+    required: false
+
 runs:
   using: "composite"
 
@@ -38,7 +52,12 @@ runs:
         fetch-depth: 1
 
     - name: Generate security.txt
+      if: ${{ inputs.security_txt_required == 'true' || inputs.security_txt_path != '' || inputs.security_txt_email != '' || inputs.security_txt_phone != '' }}
       uses: finetic/deployers/statamic-security-txt@main
+      with:
+        security_txt_path: ${{ inputs.security_txt_path || 'public/.well-known/security.txt' }}
+        security_txt_email: ${{ inputs.security_txt_email }}
+        security_txt_phone: ${{ inputs.security_txt_phone }}
 
     - name: ⚙️ Set up Docker Buildx
       uses: docker/setup-buildx-action@v4

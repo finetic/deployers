@@ -93,6 +93,9 @@ jobs:
       - name: Build and push
         uses: finetic/deployers/statamic-build-push-docker@main
         with:
+          security_txt_path: ${{ vars.SECURITY_TXT_PATH || 'public/.well-known/security.txt' }}
+          security_txt_email: ${{ vars.SECURITY_TXT_EMAIL }}
+          security_txt_phone: ${{ vars.SECURITY_TXT_PHONE }}
           site_name: ${{ vars.SITE_NAME }}
           registry: 'docker.finetic.dev'
           docker_username: ${{ secrets.NEXUS_DOCKER_USERNAME }}

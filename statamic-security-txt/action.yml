@@ -2,6 +2,17 @@
 name: Statamic security.txt
 description: Generate security.txt in the checked-out Statamic project
 
+inputs:
+  security_txt_path:
+    description: Project-relative output path for security.txt
+    required: false
+  security_txt_email:
+    description: Email address for security reports
+    required: false
+  security_txt_phone:
+    description: Phone number for security reports
+    required: false
+
 runs:
   using: composite
   steps:
@@ -9,9 +20,9 @@ runs:
       shell: bash
       working-directory: ${{ github.workspace }}
       env:
-        SECURITY_TXT_PATH: ${{ vars.SECURITY_TXT_PATH }}
-        SECURITY_TXT_EMAIL: ${{ vars.SECURITY_TXT_EMAIL }}
-        SECURITY_TXT_PHONE: ${{ vars.SECURITY_TXT_PHONE }}
+        SECURITY_TXT_PATH: ${{ inputs.security_txt_path }}
+        SECURITY_TXT_EMAIL: ${{ inputs.security_txt_email }}
+        SECURITY_TXT_PHONE: ${{ inputs.security_txt_phone }}
       run: |
         set -euo pipefail
 
@@ -30,7 +41,7 @@ runs:
           contacts+=("Contact: tel:$SECURITY_TXT_PHONE")
         fi
         if [[ ${#contacts[@]} -eq 0 ]]; then
-          echo '::error::Set SECURITY_TXT_EMAIL or SECURITY_TXT_PHONE as a GitHub Actions variable.'
+          echo '::error::Set SECURITY_TXT_EMAIL or SECURITY_TXT_PHONE as a workflow variable.'
           exit 1
         fi
 

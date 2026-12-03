@@ -1,17 +1,26 @@
 # Statamic Build & Push
 
-After checkout, the build generates `security.txt` using Actions variables.
-Set `SECURITY_TXT_PATH=public/.well-known/security.txt` as an organization
-variable on the platform that runs the workflow. A repository variable of the
-same name overrides the path for that project. The path is relative to the
-project workspace and must point to a file included in the image and served at
-`/.well-known/security.txt`.
+After checkout, the build generates `security.txt` when the caller provides
+a path or contact, or sets `security_txt_required` to `true`. Read Actions
+variables in the calling workflow and pass them to the action:
 
-Set at least one of `SECURITY_TXT_EMAIL` and `SECURITY_TXT_PHONE` and give the
-project access if using organization variables.
-The file expires one calendar year after the build in UTC. Both build modes
-include it through the local project context. Workflows with their own build step
-can use `finetic/deployers/statamic-security-txt@main` after checkout.
+```yaml
+with:
+  security_txt_path: ${{ vars.SECURITY_TXT_PATH }}
+  security_txt_email: ${{ vars.SECURITY_TXT_EMAIL }}
+  security_txt_phone: ${{ vars.SECURITY_TXT_PHONE }}
+```
+
+Set at least one of `SECURITY_TXT_EMAIL` and `SECURITY_TXT_PHONE` on the platform
+running the workflow. The build defaults to `public/.well-known/security.txt`.
+The output path is relative to the project workspace and
+must point to a file included in the image and served at `/.well-known/security.txt`.
+The file expires one calendar year after the build in UTC.
+
+The reusable deployment workflows require a security contact by default. Pass
+`security_txt_required: false` to generate the file only when a path or contact
+variable is configured. Workflows with their own build step can call
+`finetic/deployers/statamic-security-txt@main` after checkout with the same inputs.
 
 Without `bake_file`, this action retains its existing single-image build, tags and
 registry-cache behavior. `site_name` selects that image and cache name.
