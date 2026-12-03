@@ -4,6 +4,11 @@ name: Statamic project production deployment
 on:
   workflow_call:
     inputs:
+      security_txt_required:
+        description: Require security.txt contact details even if workflow variables are empty
+        required: false
+        default: true
+        type: boolean
       client_name:
         description: Client name used in the deployment path
         required: true
@@ -152,6 +157,10 @@ jobs:
       - name: Build and push
         uses: finetic/deployers/statamic-build-push-docker@main
         with:
+          security_txt_required: ${{ inputs.security_txt_required }}
+          security_txt_path: ${{ vars.SECURITY_TXT_PATH }}
+          security_txt_email: ${{ vars.SECURITY_TXT_EMAIL }}
+          security_txt_phone: ${{ vars.SECURITY_TXT_PHONE }}
           site_name: ${{ inputs.site_name }}
           registry: ${{ inputs.registry }}
           docker_username: ${{ secrets.nexus_docker_username }}
