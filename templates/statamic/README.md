@@ -37,10 +37,32 @@ therefore have separate job statuses and logs in the run.
    workflow on main through the project's normal review process. Verify a real
    acceptance run before migrating the next project.
 
-Existing `statamic-project-acceptance.yml`, `statamic-project-production.yml`,
-`versioning.yml` and `dependencytrack-*.yaml` entrypoints remain unchanged.
-Projects can migrate independently without switching every consumer at once.
-The pull-request workflow is independent and is not changed by these templates.
+## Checks on develop with reusable workflows
+
+Projects using the reusable acceptance and production workflows can add this
+caller to their own `.github/workflows/` directory:
+
+```yaml
+name: Test develop
+
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: finetic/deployers/.github/workflows/statamic-project-develop.yml@main
+    secrets:
+      composer_auth: ${{ secrets.COMPOSER_AUTH }}
+```
+
+Move project-specific check settings, such as the PHP/Node versions, the
+frontend theme matrix and the optional application test suite, to this caller.
+The reusable acceptance and production workflows still accept their old check
+inputs for compatibility. Those inputs have no effect on deployments.
 
 ## Execution and failures
 
