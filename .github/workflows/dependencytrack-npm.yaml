@@ -30,7 +30,8 @@ jobs:
         working-directory: ${{ inputs.package_location }}
         run: |-
           set -euo pipefail
-          npm install --global @cyclonedx/cyclonedx-npm
+          # JSON validation peers are optional and are not installed with the tool.
+          npm install --global @cyclonedx/cyclonedx-npm ajv@8 ajv-formats@3 ajv-formats-draft2019@1
 
       - name: Install npm packages
         working-directory: ${{ inputs.package_location }}
@@ -43,13 +44,13 @@ jobs:
         working-directory: ${{ inputs.package_location }}
         run: |-
           set -euo pipefail
-          cyclonedx-npm --output-format XML --output-file sbom.xml --validate --ignore-npm-errors
+          cyclonedx-npm --output-format JSON --output-file sbom.json --validate --ignore-npm-errors
 
       - name: Check SBOM file
         working-directory: ${{ inputs.package_location }}
         run: |-
           set -euo pipefail
-          test -s sbom.xml
+          test -s sbom.json
 
       - name: upload
         uses: DependencyTrack/gh-upload-sbom@v4
@@ -57,5 +58,5 @@ jobs:
           server-hostname: ${{ vars.DEPENDENCY_TRACK_HOSTNAME }}
           api-key: ${{ secrets.DEPENDENCY_TRACK_API_KEY }}
           project: ${{ inputs.project_uuid }}
-          bom-filename: ${{ inputs.package_location }}/sbom.xml
+          bom-filename: ${{ inputs.package_location }}/sbom.json
           auto-create: false

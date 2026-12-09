@@ -31,8 +31,8 @@ runs:
       shell: bash
       run: |-
         set -euo pipefail
-        # CycloneDX 7 requires the JSON validators to be installed explicitly.
-        npm install --global @cyclonedx/cyclonedx-npm@7.0.0 ajv@8 ajv-formats@3 ajv-formats-draft2019@1
+        # JSON validation peers are optional and are not installed with the tool.
+        npm install --global @cyclonedx/cyclonedx-npm ajv@8 ajv-formats@3 ajv-formats-draft2019@1
 
     - name: Install npm packages
       working-directory: ${{ inputs.package_location }}
