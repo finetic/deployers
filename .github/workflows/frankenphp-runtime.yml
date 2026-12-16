@@ -1,0 +1,121 @@
+---
+name: FrankenPHP runtime
+
+on:
+  pull_request:
+    paths:
+      - 'frankenphp-runtime/**'
+      - '.github/workflows/frankenphp-runtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frankenphp-runtime-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  runtime:
+    name: PHP ${{ matrix.php }} smoke test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    defaults:
+      run:
+        working-directory: frankenphp-runtime
+    env:
+      PHP_VERSION: ${{ matrix.php }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build smoke image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx bake --file docker-bake.hcl "smoke-$ARCH"
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -i --platform "linux/$ARCH" --entrypoint php \
+            "frankenphp-runtime-test:$ARCH" -f /dev/stdin -- "$PHP_VERSION" < smoke.php
+
+      - name: Save tested image
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker save "frankenphp-runtime-test:$ARCH" | gzip -1 > "$RUNNER_TEMP/runtime-$ARCH.tar.gz"
+
+      - name: Upload tested image
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frankenphp-php${{ matrix.php }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/runtime-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    name: Publish PHP ${{ matrix.php }} runtime
+    needs: runtime
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+    env:
+      PHP_VERSION: ${{ matrix.php }}
+      REPOSITORY: docker.finetic.dev/finetic/runtime/frankenphp
+    steps:
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Download tested images
+        uses: actions/download-artifact@v4
+        with:
+          pattern: frankenphp-php${{ matrix.php }}-*
+          path: ${{ runner.temp }}/runtime-images
+          merge-multiple: true
+
+      - name: Log in to the Finetic registry
+        uses: docker/login-action@v4
+        with:
+          registry: docker.finetic.dev
+          username: ${{ secrets.nexus_docker_username }}
+          password: ${{ secrets.nexus_docker_password }}
+
+      - name: Publish runtime to Nexus
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            docker load --input "$RUNNER_TEMP/runtime-images/runtime-$arch.tar.gz"
+            platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "frankenphp-runtime-test:$arch")
+            test "$platform" = "linux/$arch"
+          done
+
+          tag="$REPOSITORY:frankenphp-php$PHP_VERSION"
+          sources=()
+          for arch in amd64 arm64; do
+            source="$tag-$arch-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            docker tag "frankenphp-runtime-test:$arch" "$source"
+            docker push "$source"
+            sources+=("$source")
+          done
+
+          docker buildx imagetools create --tag "$tag" "${sources[@]}"
+          docker buildx imagetools inspect "$tag"

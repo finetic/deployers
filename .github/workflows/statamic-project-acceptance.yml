@@ -22,33 +22,53 @@ on:
         required: false
         default: ""
         type: string
+      bake_file:
+        description: Optional Docker Bake file for multi-site builds
+        required: false
+        default: ""
+        type: string
       registry:
         description: Docker registry
         required: false
         default: docker.finetic.dev
         type: string
+      redirect_log_errors:
+        description: Deprecated deployment input. Configure this in statamic-project-develop.yml.
+        required: false
+        default: ""
+        type: string
+      application_test:
+        description: Deprecated deployment input. Configure this in statamic-project-develop.yml.
+        required: false
+        default: ""
+        type: string
+      frontend_matrix:
+        description: Deprecated deployment input. Configure this in statamic-project-develop.yml.
+        required: false
+        default: '[{"site":"","theme":""}]'
+        type: string
       php_version:
-        description: PHP version used by the backend checks
+        description: Deprecated deployment input. Configure this in statamic-project-develop.yml.
         required: false
         default: "8.5"
         type: string
       node_version:
-        description: Node.js version used by the frontend checks
+        description: Deprecated deployment input. Configure this in statamic-project-develop.yml.
         required: false
         default: "24"
         type: string
       frontend_working_directory:
-        description: Directory containing package.json
+        description: Deprecated deployment input. Configure this in statamic-project-develop.yml.
         required: false
         default: "."
         type: string
       run_backend_checks:
-        description: Run backend checks
+        description: Deprecated deployment input. Configure this in statamic-project-develop.yml.
         required: false
         default: true
         type: boolean
       run_frontend_checks:
-        description: Run frontend checks
+        description: Deprecated deployment input. Configure this in statamic-project-develop.yml.
         required: false
         default: true
         type: boolean
@@ -79,7 +99,11 @@ permissions:
 
 jobs:
   notify-started:
-    name: Notify deployment started
+    name: Notify deployment started - ${{ matrix.site }}
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(inputs.deploy_sites || format('["{0}"]', inputs.site_name)) }}
     runs-on: ubuntu-latest
     environment: acceptance
     steps:
@@ -91,44 +115,13 @@ jobs:
           message: |
             🚀 Deploy gestart
             Project: ${{ inputs.site_name }}
+            Site: ${{ matrix.site }}
             Environment: acc
             User: ${{ github.actor }}
 
-  backend:
-    name: Test backend
-    needs: notify-started
-    if: inputs.run_backend_checks
-    runs-on: ubuntu-latest
-    steps:
-      - name: Run backend checks
-        uses: finetic/deployers/statamic-backend-test@main
-        with:
-          php-version: ${{ inputs.php_version }}
-          composer-auth: ${{ secrets.composer_auth }}
-
-  frontend:
-    name: Test frontend
-    needs: notify-started
-    if: inputs.run_frontend_checks
-    runs-on: ubuntu-latest
-    steps:
-      - name: Run frontend checks
-        uses: finetic/deployers/statamic-frontend-test@main
-        with:
-          node-version: ${{ inputs.node_version }}
-          working-directory: ${{ inputs.frontend_working_directory }}
-
   validate:
     name: Validate deployment configuration
-    needs:
-      - backend
-      - frontend
-    if: >-
-      always() &&
-      needs.backend.result != 'failure' &&
-      needs.backend.result != 'cancelled' &&
-      needs.frontend.result != 'failure' &&
-      needs.frontend.result != 'cancelled'
+    needs: notify-started
     runs-on: ubuntu-latest
     steps:
       - name: Check required secrets
@@ -162,6 +155,7 @@ jobs:
           security_txt_email: ${{ vars.SECURITY_TXT_EMAIL }}
           security_txt_phone: ${{ vars.SECURITY_TXT_PHONE }}
           site_name: ${{ inputs.site_name }}
+          bake_file: ${{ inputs.bake_file }}
           registry: ${{ inputs.registry }}
           docker_username: ${{ secrets.nexus_docker_username }}
           docker_password: ${{ secrets.nexus_docker_password }}
@@ -187,7 +181,11 @@ jobs:
           ssh_key: ${{ secrets.deployment_private_ssh_key }}
 
   notify-completed:
-    name: Notify deployment completed
+    name: Notify deployment completed - ${{ matrix.site }}
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(inputs.deploy_sites || format('["{0}"]', inputs.site_name)) }}
     needs: deploy
     runs-on: ubuntu-latest
     environment: acceptance
@@ -200,24 +198,23 @@ jobs:
           message: |
             ✅ Deploy geslaagd
             Project: ${{ inputs.site_name }}
+            Site: ${{ matrix.site }}
             Environment: acc
             Server: ${{ inputs.deployment_server }}
 
   notify-failed:
-    name: Notify deployment failed
+    name: Notify deployment failed - ${{ matrix.site }}
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(inputs.deploy_sites || format('["{0}"]', inputs.site_name)) }}
     needs:
-      - backend
-      - frontend
       - validate
       - build
       - deploy
     if: >-
       always() &&
       (
-        needs.backend.result == 'failure' ||
-        needs.backend.result == 'cancelled' ||
-        needs.frontend.result == 'failure' ||
-        needs.frontend.result == 'cancelled' ||
         needs.validate.result == 'failure' ||
         needs.validate.result == 'cancelled' ||
         needs.build.result == 'failure' ||
@@ -232,8 +229,6 @@ jobs:
         id: failure
         shell: bash
         env:
-          BACKEND_RESULT: ${{ needs.backend.result }}
-          FRONTEND_RESULT: ${{ needs.frontend.result }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
@@ -241,10 +236,6 @@ jobs:
           set -euo pipefail
 
           failed_steps=()
-          [[ "$BACKEND_RESULT" =~ ^(failure|cancelled)$ ]] &&
-            failed_steps+=("backend checks ($BACKEND_RESULT)")
-          [[ "$FRONTEND_RESULT" =~ ^(failure|cancelled)$ ]] &&
-            failed_steps+=("frontend checks ($FRONTEND_RESULT)")
           [[ "$VALIDATE_RESULT" =~ ^(failure|cancelled)$ ]] &&
             failed_steps+=("deployment configuration validation ($VALIDATE_RESULT)")
           [[ "$BUILD_RESULT" =~ ^(failure|cancelled)$ ]] &&
@@ -264,6 +255,7 @@ jobs:
           message: |
             ❌ Deploy mislukt
             Project: ${{ inputs.site_name }}
+            Site: ${{ matrix.site }}
             Environment: acc
             Mislukte stap: ${{ steps.failure.outputs.failed_steps }}
             Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
